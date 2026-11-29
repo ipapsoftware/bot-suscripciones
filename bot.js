@@ -40,6 +40,7 @@ const SUSCRIPCIONES_PREDEFINIDAS = [
 
 const tempData = new Map();
 
+// Comando /start
 bot.onText(/\/start/, (msg) => {
   const chatId = msg.chat.id;
   const usuarios = leerUsuarios();
@@ -61,6 +62,7 @@ bot.onText(/\/start/, (msg) => {
   });
 });
 
+// Callbacks de botones
 bot.on('callback_query', (query) => {
   const chatId = query.message.chat.id;
   const data = query.data;
@@ -118,7 +120,19 @@ bot.on('callback_query', (query) => {
     bot.sendMessage(chatId, '✏️ Escribí el nombre de la suscripción:');
   }
   else if (data === 'menu_principal') {
-    bot.emit('text', { chat: { id: chatId }, text: '/start', from: { id: chatId } });
+    // Simplemente volvemos a mostrar el menú principal
+    const usuarios = leerUsuarios();
+    const usuario = usuarios[chatId] || { plan: 'gratis', total_creadas: 0 };
+    const planEmoji = usuario.plan === 'premium' ? '🟣' : usuario.plan === 'mensual' ? '🔵' : '🟢';
+    const totalCreadas = usuario.total_creadas || 0;
+    bot.sendMessage(chatId, `📊 Tu plan: ${planEmoji} ${usuario.plan.toUpperCase()}\n📌 Suscripciones: ${totalCreadas} / ${LIMITES[usuario.plan]}\n\nElegí una opción:`, {
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: 'ℹ️ ¿Qué hace?', callback_data: 'info_bot' }, { text: '💰 Ver Planes', callback_data: 'precios_bot' }],
+          [{ text: '➕ Agregar Suscripción', callback_data: 'agregar_menu' }, { text: '📋 Mis Suscripciones', callback_data: 'listar_menu' }]
+        ]
+      }
+    });
   }
   bot.answerCallbackQuery(query.id);
 });
@@ -135,8 +149,11 @@ function mostrarMenuSuscripciones(chatId) {
   bot.sendMessage(chatId, '📋 Seleccioná:', { reply_markup: { inline_keyboard: keyboard } });
 }
 
+// Manejo de mensajes de texto (solo para el flujo de agregar suscripción)
 bot.on('message', (msg) => {
+  // Ignorar comandos y callbacks
   if (!msg.text || msg.text.startsWith('/')) return;
+  
   const chatId = msg.chat.id;
   const userData = tempData.get(chatId);
   if (!userData) return;
@@ -186,6 +203,7 @@ bot.on('message', (msg) => {
   }
 });
 
+// Comando de admin para activar planes
 bot.onText(/\/activar (\d+) (gratis|mensual|premium)/, (msg, match) => {
   if (msg.chat.id !== ADMIN_ID) { bot.sendMessage(msg.chat.id, '❌ Sin permiso.'); return; }
   const userId = parseInt(match[1]);
@@ -199,7 +217,7 @@ bot.onText(/\/activar (\d+) (gratis|mensual|premium)/, (msg, match) => {
   bot.sendMessage(userId, `🎉 Tu plan es ahora ${plan.toUpperCase()}!`);
 });
 
-// CRON JOB CON CÁLCULO DE FECHAS CORREGIDO
+// Cron job para alertas diarias (con cálculo de fechas corregido)
 cron.schedule('0 9 * * *', () => {
   console.log('Revisando suscripciones...');
   const fechaAlerta = new Date();
@@ -214,6 +232,7 @@ cron.schedule('0 9 * * *', () => {
   console.log(`Enviadas: ${subs.length}`);
 });
 
+// Servidor web para Render
 const PORT = process.env.PORT || 10000;
 const app = express();
 app.get('/health', (req, res) => res.send('OK'));
