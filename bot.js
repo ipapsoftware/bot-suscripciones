@@ -52,7 +52,8 @@ bot.onText(/\/start/, (msg) => {
   const planEmoji = usuario.plan === 'premium' ? '🟣' : usuario.plan === 'mensual' ? '🔵' : '🟢';
   const totalCreadas = usuario.total_creadas || 0;
   
-  bot.sendMessage(chatId, `¡Hola! 👋 Soy tu asistente de alertas de suscripciones.\n\n📊 Tu plan: ${planEmoji} ${usuario.plan.toUpperCase()}\n📌 Suscripciones: ${totalCreadas} / ${LIMITES[usuario.plan]}\n\nElegí una opción:`, {
+bot.sendMessage(chatId, `¡Hola! 👋 Soy tu asistente de alertas de suscripciones. [v3]
+\n\n📊 Tu plan: ${planEmoji} ${usuario.plan.toUpperCase()}\n📌 Suscripciones: ${totalCreadas} / ${LIMITES[usuario.plan]}\n\nElegí una opción:`, {
     reply_markup: {
       inline_keyboard: [
         [{ text: 'ℹ️ ¿Qué hace?', callback_data: 'info_bot' }, { text: '💰 Ver Planes', callback_data: 'precios_bot' }],
