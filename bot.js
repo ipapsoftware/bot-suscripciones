@@ -4,12 +4,16 @@ const cron = require('node-cron');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
+const bodyParser = require('body-parser');
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const ADMIN_ID = 8586608023;
 
-// Iniciamos el bot
-const bot = new TelegramBot(token, { polling: true });
+// URL de tu servicio en Render
+const WEBHOOK_URL = 'https://bot-suscripciones.onrender.com';
+
+// Iniciamos el bot SIN polling
+const bot = new TelegramBot(token, { polling: false });
 
 const DB_PATH = path.join(__dirname, 'suscripciones.json');
 const USERS_PATH = path.join(__dirname, 'usuarios.json');
@@ -53,7 +57,7 @@ bot.onText(/\/start/, (msg) => {
   const planEmoji = usuario.plan === 'premium' ? '🟣' : usuario.plan === 'mensual' ? '🔵' : '🟢';
   const totalCreadas = usuario.total_creadas || 0;
   
-  bot.sendMessage(chatId, `¡Hola! 👋 Soy tu asistente de alertas de suscripciones. [v5 FINAL]\n\n📊 Tu plan: ${planEmoji} ${usuario.plan.toUpperCase()}\n📌 Suscripciones: ${totalCreadas} / ${LIMITES[usuario.plan]}\n\nElegí una opción:`, {
+  bot.sendMessage(chatId, `¡Hola! 👋 Soy tu asistente de alertas de suscripciones. [WEBHOOK]\n\n📊 Tu plan: ${planEmoji} ${usuario.plan.toUpperCase()}\n📌 Suscripciones: ${totalCreadas} / ${LIMITES[usuario.plan]}\n\nElegí una opción:`, {
     reply_markup: {
       inline_keyboard: [
         [{ text: 'ℹ️ ¿Qué hace?', callback_data: 'info_bot' }, { text: '💰 Ver Planes', callback_data: 'precios_bot' }],
@@ -231,11 +235,30 @@ cron.schedule('0 9 * * *', () => {
   console.log(`Enviadas: ${subs.length}`);
 });
 
-// Servidor web para Render
+// Servidor web con webhook
 const PORT = process.env.PORT || 10000;
 const app = express();
+
+// Middleware para parsear JSON
+app.use(bodyParser.json());
+
+// Ruta de webhook
+app.post('/webhook', (req, res) => {
+  bot.processUpdate(req.body);
+  res.sendStatus(200);
+});
+
+// Ruta de health check
 app.get('/health', (req, res) => res.send('OK'));
+
 app.listen(PORT, () => {
-  console.log('🤖 Bot iniciado en modo Polling...');
+  console.log('🤖 Bot iniciado en modo Webhook...');
   console.log(`Servidor web en puerto ${PORT}`);
+  
+  // Configurar webhook en Telegram
+  bot.setWebhook(`${WEBHOOK_URL}/webhook`).then(() => {
+    console.log('✅ Webhook configurado en:', `${WEBHOOK_URL}/webhook`);
+  }).catch(err => {
+    console.error('❌ Error al configurar webhook:', err);
+  });
 });
