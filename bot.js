@@ -7,14 +7,16 @@ const express = require('express');
 const bodyParser = require('body-parser');
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
-const ADMIN_ID = 8586608023;
+const ADMIN_ID = 8586608023; // Tu ID de Telegram
 const WEBHOOK_URL = 'https://bot-suscripciones.onrender.com';
 
+// Iniciamos el bot en modo Webhook (NO polling)
 const bot = new TelegramBot(token, { polling: false });
 
 const DB_PATH = path.join(__dirname, 'suscripciones.json');
 const USERS_PATH = path.join(__dirname, 'usuarios.json');
 
+// Funciones seguras para leer archivos (evita que crashee si están vacíos)
 function leerDB() {
   try {
     if (!fs.existsSync(DB_PATH)) return [];
@@ -26,6 +28,8 @@ function leerDB() {
     return [];
   }
 }
+function guardarDB(data) { fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2)); }
+
 function leerUsuarios() {
   try {
     if (!fs.existsSync(USERS_PATH)) return {};
@@ -37,8 +41,6 @@ function leerUsuarios() {
     return {};
   }
 }
-
-
 function guardarUsuarios(data) { fs.writeFileSync(USERS_PATH, JSON.stringify(data, null, 2)); }
 
 const LIMITES = { gratis: 1, mensual: 999, premium: 999 };
@@ -49,10 +51,11 @@ const SUSCRIPCIONES_PREDEFINIDAS = [
 ];
 const tempData = new Map();
 
+// Función para mostrar el menú principal
 function menuPrincipal(chatId, usuario) {
   const planEmoji = usuario.plan === 'premium' ? '🟣' : usuario.plan === 'mensual' ? '🔵' : '🟢';
   const total = usuario.total_creadas || 0;
-  bot.sendMessage(chatId, `¡Hola! 👋 Soy tu asistente de alertas de suscripciones. [WEBHOOK]\n\n📊 Tu plan: ${planEmoji} ${usuario.plan.toUpperCase()}\n📌 Suscripciones: ${total} / ${LIMITES[usuario.plan]}\n\nElegí una opción:`, {
+  bot.sendMessage(chatId, `¡Hola! 👋 Soy tu asistente de alertas de suscripciones.\n\n📊 Tu plan: ${planEmoji} ${usuario.plan.toUpperCase()}\n📌 Suscripciones: ${total} / ${LIMITES[usuario.plan]}\n\nElegí una opción:`, {
     reply_markup: { inline_keyboard: [
       [{ text: 'ℹ️ ¿Qué hace?', callback_data: 'info_bot' }, { text: '💰 Ver Planes', callback_data: 'precios_bot' }],
       [{ text: '➕ Agregar Suscripción', callback_data: 'agregar_menu' }, { text: '📋 Mis Suscripciones', callback_data: 'listar_menu' }]
@@ -60,19 +63,29 @@ function menuPrincipal(chatId, usuario) {
   });
 }
 
+// ==========================================
+// COMANDOS DE USUARIO
+// ==========================================
+
 bot.onText(/\/start/, (msg) => {
   const chatId = msg.chat.id;
   const usuarios = leerUsuarios();
-  if (!usuarios[chatId]) {
+  const esNuevo = !usuarios[chatId];
+  
+  if (esNuevo) {
     usuarios[chatId] = { plan: 'gratis', desde: new Date().toISOString(), total_creadas: 0 };
     guardarUsuarios(usuarios);
+    // Te avisa a vos (ADMIN_ID)
+    bot.sendMessage(ADMIN_ID, `🔔 *Nuevo usuario registrado!*\n🆔 ID: \`${chatId}\`\nNombre: ${msg.from.first_name || 'Desconocido'}`, { parse_mode: 'Markdown' });
   }
+  
   menuPrincipal(chatId, usuarios[chatId]);
 });
 
 bot.on('callback_query', (query) => {
   const chatId = query.message.chat.id;
   const data = query.data;
+  
   if (data === 'info_bot') {
     bot.sendMessage(chatId, "Te avisa 2 días antes de que te cobren tus suscripciones.\n\n✅ No pagamos por vos\n✅ No accedemos a tus cuentas\n✅ Solo un mensaje a Telegram");
   } else if (data === 'precios_bot') {
@@ -138,6 +151,7 @@ bot.on('message', (msg) => {
   const chatId = msg.chat.id;
   const userData = tempData.get(chatId);
   if (!userData) return;
+  
   if (userData.step === 'custom_nombre') {
     userData.nombre = msg.text.trim();
     userData.step = 'esperando_monto';
@@ -148,15 +162,11 @@ bot.on('message', (msg) => {
     userData.monto = monto;
     userData.step = 'esperando_dia';
     bot.sendMessage(chatId, '📅 ¿Qué día del mes te cobran? (1 al 31)');
-
-} else if (userData.step === 'esperando_dia') {
+  } else if (userData.step === 'esperando_dia') {
     const dia = parseInt(msg.text.trim());
     if (isNaN(dia) || dia < 1 || dia > 31) { bot.sendMessage(chatId, '❌ Día inválido.'); return; }
     
     console.log('=== GUARDANDO SUSCRIPCIÓN ===');
-    console.log('Datos:', userData);
-    console.log('Día:', dia);
-    
     try {
       const db = leerDB();
       const nuevaSub = {
@@ -165,35 +175,33 @@ bot.on('message', (msg) => {
       };
       db.push(nuevaSub);
       guardarDB(db);
-      console.log('DB guardada:', db.length, 'registros');
       
       const usuarios = leerUsuarios();
       if (!usuarios[chatId]) usuarios[chatId] = { plan: 'gratis', total_creadas: 0 };
       usuarios[chatId].total_creadas = (usuarios[chatId].total_creadas || 0) + 1;
       guardarUsuarios(usuarios);
-      console.log('Usuarios guardados');
       
       bot.sendMessage(chatId, `✅ ¡Guardada!\n📝 ${userData.nombre}\n💰 $${userData.monto}\n📅 Día ${dia}\n🆔 ID: ${nuevaSub.id}`, {
         reply_markup: { inline_keyboard: [
           [{ text: '➕ Agregar otra', callback_data: 'agregar_menu' }],
           [{ text: '🏠 Menú', callback_data: 'menu_principal' }]
         ] }
-      }).then(() => {
-        console.log('Mensaje de confirmación enviado');
-      }).catch(err => {
-        console.error('Error enviando confirmación:', err);
       });
-      
       tempData.delete(chatId);
     } catch (err) {
-      console.error('Error guardando suscripción:', err);
-      bot.sendMessage(chatId, '❌ Error al guardar. Intentá de nuevo.');
+      console.error('Error guardando:', err);
+      bot.sendMessage(chatId, '❌ Error al guardar.');
     }
   }
+});
 
+// ==========================================
+// PANEL DE ADMINISTRACIÓN (SOLO PARA VOS)
+// ==========================================
 
+// 1. Activar planes
 bot.onText(/\/activar (\d+) (gratis|mensual|premium)/, (msg, match) => {
-  if (msg.chat.id !== ADMIN_ID) { bot.sendMessage(msg.chat.id, '❌ Sin permiso.'); return; }
+  if (msg.chat.id !== ADMIN_ID) return;
   const userId = parseInt(match[1]);
   const plan = match[2];
   const usuarios = leerUsuarios();
@@ -202,9 +210,45 @@ bot.onText(/\/activar (\d+) (gratis|mensual|premium)/, (msg, match) => {
   usuarios[userId].desde = new Date().toISOString();
   guardarUsuarios(usuarios);
   bot.sendMessage(msg.chat.id, `✅ Usuario ${userId} activado: ${plan.toUpperCase()}`);
-  bot.sendMessage(userId, `🎉 Tu plan es ahora ${plan.toUpperCase()}!`);
+  bot.sendMessage(userId, `🎉 ¡Tu plan fue actualizado a ${plan.toUpperCase()}!`);
 });
 
+// 2. Ver lista de usuarios
+bot.onText(/\/lista/, (msg) => {
+  if (msg.chat.id !== ADMIN_ID) return;
+  const usuarios = leerUsuarios();
+  const ids = Object.keys(usuarios);
+  if (ids.length === 0) {
+    bot.sendMessage(msg.chat.id, '📭 No hay usuarios registrados.');
+    return;
+  }
+  let lista = '📋 *Lista de Usuarios:*\n\n';
+  ids.forEach(id => {
+    const u = usuarios[id];
+    const planEmoji = u.plan === 'premium' ? '🟣' : u.plan === 'mensual' ? '🔵' : '🟢';
+    lista += `🆔 ${id} - ${planEmoji} ${u.plan.toUpperCase()} (${u.total_creadas || 0} subs)\n`;
+  });
+  bot.sendMessage(msg.chat.id, lista, { parse_mode: 'Markdown' });
+});
+
+// 3. Bajar de plan (si no pagan)
+bot.onText(/\/bajar (\d+)/, (msg, match) => {
+  if (msg.chat.id !== ADMIN_ID) return;
+  const userId = parseInt(match[1]);
+  const usuarios = leerUsuarios();
+  if (usuarios[userId]) {
+    usuarios[userId].plan = 'gratis';
+    guardarUsuarios(usuarios);
+    bot.sendMessage(msg.chat.id, `⬇️ Usuario ${userId} bajado a plan GRATIS.`);
+    bot.sendMessage(userId, `⚠️ Tu plan fue revertido a GRATIS por falta de pago.`);
+  } else {
+    bot.sendMessage(msg.chat.id, '❌ Usuario no encontrado.');
+  }
+});
+
+// ==========================================
+// CRON JOB (ALERTAS DIARIAS)
+// ==========================================
 cron.schedule('0 9 * * *', () => {
   console.log('Revisando suscripciones...');
   const fechaAlerta = new Date();
@@ -218,14 +262,20 @@ cron.schedule('0 9 * * *', () => {
   console.log(`Enviadas: ${subs.length}`);
 });
 
+// ==========================================
+// SERVIDOR WEB (WEBHOOK)
+// ==========================================
 const PORT = process.env.PORT || 10000;
 const app = express();
 app.use(bodyParser.json());
+
 app.post('/webhook', (req, res) => {
   bot.processUpdate(req.body);
   res.sendStatus(200);
 });
+
 app.get('/health', (req, res) => res.send('OK'));
+
 app.listen(PORT, () => {
   console.log('🤖 Bot iniciado en modo Webhook...');
   console.log(`Servidor web en puerto ${PORT}`);
