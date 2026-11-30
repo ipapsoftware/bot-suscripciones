@@ -255,10 +255,9 @@ app.listen(PORT, () => {
   console.log('🤖 Bot iniciado en modo Webhook...');
   console.log(`Servidor web en puerto ${PORT}`);
   
-  // Configurar webhook en Telegram
-  bot.setWebhook(`${WEBHOOK_URL}/webhook`).then(() => {
-    console.log('✅ Webhook configurado en:', `${WEBHOOK_URL}/webhook`);
-  }).catch(err => {
-    console.error('❌ Error al configurar webhook:', err);
-  });
+// Configurar webhook en Telegram
+bot.setWebHook(`${WEBHOOK_URL}/webhook`).then(() => {
+  console.log('✅ Webhook configurado en:', `${WEBHOOK_URL}/webhook`);
+}).catch(err => {
+  console.error('❌ Error al configurar webhook:', err);
 });
