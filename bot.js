@@ -148,29 +148,49 @@ bot.on('message', (msg) => {
     userData.monto = monto;
     userData.step = 'esperando_dia';
     bot.sendMessage(chatId, '📅 ¿Qué día del mes te cobran? (1 al 31)');
-  } else if (userData.step === 'esperando_dia') {
+
+} else if (userData.step === 'esperando_dia') {
     const dia = parseInt(msg.text.trim());
     if (isNaN(dia) || dia < 1 || dia > 31) { bot.sendMessage(chatId, '❌ Día inválido.'); return; }
-    const db = leerDB();
-    const nuevaSub = {
-      id: db.length > 0 ? Math.max(...db.map(s => s.id)) + 1 : 1,
-      chat_id: chatId, nombre: userData.nombre, monto: userData.monto, dia_cobro: dia
-    };
-    db.push(nuevaSub);
-    guardarDB(db);
-    const usuarios = leerUsuarios();
-    if (!usuarios[chatId]) usuarios[chatId] = { plan: 'gratis', total_creadas: 0 };
-    usuarios[chatId].total_creadas = (usuarios[chatId].total_creadas || 0) + 1;
-    guardarUsuarios(usuarios);
-    bot.sendMessage(chatId, `✅ ¡Guardada!\n📝 ${userData.nombre}\n💰 $${userData.monto}\n📅 Día ${dia}\n🆔 ID: ${nuevaSub.id}`, {
-      reply_markup: { inline_keyboard: [
-        [{ text: '➕ Agregar otra', callback_data: 'agregar_menu' }],
-        [{ text: '🏠 Menú', callback_data: 'menu_principal' }]
-      ] }
-    });
-    tempData.delete(chatId);
+    
+    console.log('=== GUARDANDO SUSCRIPCIÓN ===');
+    console.log('Datos:', userData);
+    console.log('Día:', dia);
+    
+    try {
+      const db = leerDB();
+      const nuevaSub = {
+        id: db.length > 0 ? Math.max(...db.map(s => s.id)) + 1 : 1,
+        chat_id: chatId, nombre: userData.nombre, monto: userData.monto, dia_cobro: dia
+      };
+      db.push(nuevaSub);
+      guardarDB(db);
+      console.log('DB guardada:', db.length, 'registros');
+      
+      const usuarios = leerUsuarios();
+      if (!usuarios[chatId]) usuarios[chatId] = { plan: 'gratis', total_creadas: 0 };
+      usuarios[chatId].total_creadas = (usuarios[chatId].total_creadas || 0) + 1;
+      guardarUsuarios(usuarios);
+      console.log('Usuarios guardados');
+      
+      bot.sendMessage(chatId, `✅ ¡Guardada!\n📝 ${userData.nombre}\n💰 $${userData.monto}\n📅 Día ${dia}\n🆔 ID: ${nuevaSub.id}`, {
+        reply_markup: { inline_keyboard: [
+          [{ text: '➕ Agregar otra', callback_data: 'agregar_menu' }],
+          [{ text: '🏠 Menú', callback_data: 'menu_principal' }]
+        ] }
+      }).then(() => {
+        console.log('Mensaje de confirmación enviado');
+      }).catch(err => {
+        console.error('Error enviando confirmación:', err);
+      });
+      
+      tempData.delete(chatId);
+    } catch (err) {
+      console.error('Error guardando suscripción:', err);
+      bot.sendMessage(chatId, '❌ Error al guardar. Intentá de nuevo.');
+    }
   }
-});
+
 
 bot.onText(/\/activar (\d+) (gratis|mensual|premium)/, (msg, match) => {
   if (msg.chat.id !== ADMIN_ID) { bot.sendMessage(msg.chat.id, '❌ Sin permiso.'); return; }
