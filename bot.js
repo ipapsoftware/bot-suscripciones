@@ -16,14 +16,29 @@ const DB_PATH = path.join(__dirname, 'suscripciones.json');
 const USERS_PATH = path.join(__dirname, 'usuarios.json');
 
 function leerDB() {
-  if (!fs.existsSync(DB_PATH)) return [];
-  return JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
+  try {
+    if (!fs.existsSync(DB_PATH)) return [];
+    const data = fs.readFileSync(DB_PATH, 'utf8').trim();
+    if (!data) return [];
+    return JSON.parse(data);
+  } catch (e) {
+    console.error('Error leyendo DB:', e.message);
+    return [];
+  }
 }
-function guardarDB(data) { fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2)); }
 function leerUsuarios() {
-  if (!fs.existsSync(USERS_PATH)) return {};
-  return JSON.parse(fs.readFileSync(USERS_PATH, 'utf8'));
+  try {
+    if (!fs.existsSync(USERS_PATH)) return {};
+    const data = fs.readFileSync(USERS_PATH, 'utf8').trim();
+    if (!data) return {};
+    return JSON.parse(data);
+  } catch (e) {
+    console.error('Error leyendo usuarios:', e.message);
+    return {};
+  }
 }
+
+
 function guardarUsuarios(data) { fs.writeFileSync(USERS_PATH, JSON.stringify(data, null, 2)); }
 
 const LIMITES = { gratis: 1, mensual: 999, premium: 999 };
